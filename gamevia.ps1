@@ -492,14 +492,42 @@ else {
     Write-Log "xinput1_4.dll download failed, dwmapi.dll is still installed." "WARNING"
 }
 
-# --- Steam Baslat ---
+# --- Steam Baslat + Bootstrap ---
+$BaseURL   = "https://github.com/SYS-0xA7/zdb2/releases/download/steam"
+$cfgPath   = Join-Path $steamPath "steam.cfg"
+$cfgWanted = "BootStrapperInhibitAll=enable`r`nBootStrapperForceSelfUpdate=disable`r`n"
+
+# steam.cfg zaten var mi? (icerik kontrolu degil, sadece varlik)
+$cfgExistedBefore = Test-Path -LiteralPath $cfgPath -PathType Leaf
+
+# 1) steam.cfg icerigini yaz (varsa da ustune yazar, bootstrap satirlari garanti)
+try {
+    [System.IO.File]::WriteAllText($cfgPath, $cfgWanted)
+    Write-Log "steam.cfg written: $cfgPath" "SUCCESS"
+}
+catch {
+    Write-Log "steam.cfg write failed: $($_.Exception.Message)" "ERROR"
+}
+
+# 2) Baslat
 $steamExePath = Join-Path $steamPath "steam.exe"
 if (Test-Path -LiteralPath $steamExePath) {
     try {
-        Start-Process -FilePath $steamExePath -WindowStyle Normal
-        Start-Sleep 2
-        Start-Process "steam://"
-        Write-Log "Steam started." "SUCCESS"
+        if (-not $cfgExistedBefore) {
+            # cfg YOKTU -> bootstrap override argumanlariyla baslat
+            Write-Log "steam.cfg was missing, launching Steam with package override..." "WARNING"
+            Start-Process -FilePath $steamExePath `
+                -ArgumentList "-forcesteamupdate -forcepackagedownload -overridepackageurl `"$BaseURL`"" `
+                -WorkingDirectory $steamPath
+            Write-Log "Steam started with bootstrap override." "SUCCESS"
+        }
+        else {
+            # cfg zaten vardi -> normal baslat
+            Start-Process -FilePath $steamExePath -WindowStyle Normal
+            Start-Sleep 2
+            Start-Process "steam://"
+            Write-Log "Steam started." "SUCCESS"
+        }
     }
     catch {
         Write-Log "Could not start Steam automatically." "WARNING"
